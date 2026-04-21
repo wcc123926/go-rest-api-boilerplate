@@ -402,6 +402,10 @@ func (h *Handler) ListUsers(c *gin.Context) {
 			_ = c.Error(apiErrors.BadRequest("Invalid created_to date format. Use YYYY-MM-DD"))
 			return
 		}
+		if errors.Is(err, ErrInvalidDateRange) {
+			_ = c.Error(apiErrors.BadRequest("Invalid date range: created_from cannot be after created_to"))
+			return
+		}
 		_ = c.Error(apiErrors.BadRequest(err.Error()))
 		return
 	}
