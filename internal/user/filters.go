@@ -1,35 +1,45 @@
 package user
 
 import (
+	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 )
 
+const (
+	DateFormat = "2006-01-02"
+)
+
+var (
+	ErrInvalidDateFrom = errors.New("invalid created_from date format")
+	ErrInvalidDateTo   = errors.New("invalid created_to date format")
+)
+
 // UserFilterParams represents filtering parameters for user list
 type UserFilterParams struct {
-	Role   string
-	Search string
-	Sort   string
-	Order  string
+	Role        string
+	Search      string
+	Sort        string
+	Order       string
+	CreatedFrom time.Time
+	CreatedTo   time.Time
 }
 
 // ParseUserFilters parses and validates user filter parameters from request
-func ParseUserFilters(c *gin.Context) UserFilterParams {
+func ParseUserFilters(c *gin.Context) (UserFilterParams, error) {
 	role := c.Query("role")
 	if role != "" && role != RoleUser && role != RoleAdmin {
-		role = ""
+		return UserFilterParams{}, ErrInvalidRole
 	}
 
-	// Sanitize search parameter: limit length and strip dangerous characters
 	search := c.Query("search")
 	if search != "" {
-		// Limit search length to prevent DoS
 		if utf8.RuneCountInString(search) > 100 {
 			search = string([]rune(search)[:100])
 		}
-		// Trim whitespace
 		search = strings.TrimSpace(search)
 	}
 
@@ -49,10 +59,38 @@ func ParseUserFilters(c *gin.Context) UserFilterParams {
 		order = "desc"
 	}
 
-	return UserFilterParams{
-		Role:   role,
-		Search: search,
-		Sort:   sort,
-		Order:  order,
+	createdFromStr := c.Query("created_from")
+	createdToStr := c.Query("created_to")
+
+	var createdFrom, createdTo time.Time
+	var err error
+
+	if createdFromStr != "" {
+		createdFrom, err = time.Parse(DateFormat, createdFromStr)
+		if err != nil {
+			return UserFilterParams{}, ErrInvalidDateFrom
+		}
 	}
+
+	if createdToStr != "" {
+		createdTo, err = time.Parse(DateFormat, createdToStr)
+		if err != nil {
+			return UserFilterParams{}, ErrInvalidDateTo
+		}
+	}
+
+	if !createdFrom.IsZero() && !createdTo.IsZero() {
+		if createdFrom.After(createdTo) {
+			return UserFilterParams{}, errors.New("created_from cannot be after created_to")
+		}
+	}
+
+	return UserFilterParams{
+		Role:        role,
+		Search:      search,
+		Sort:        sort,
+		Order:       order,
+		CreatedFrom: createdFrom,
+		CreatedTo:   createdTo,
+	}, nil
 }
