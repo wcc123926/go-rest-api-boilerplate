@@ -115,21 +115,26 @@ func (r *repository) ListAllUsers(ctx context.Context, filters UserFilterParams,
 	}
 
 	if filters.Search != "" {
-		// WHY: Escape SQL LIKE wildcards to prevent incorrect matches
 		escapedSearch := strings.ReplaceAll(filters.Search, "%", "\\%")
 		escapedSearch = strings.ReplaceAll(escapedSearch, "_", "\\_")
 		searchPattern := "%" + escapedSearch + "%"
 		query = query.Where("users.name LIKE ? OR users.email LIKE ?", searchPattern, searchPattern)
 	}
 
-	// WHY: Count distinct user IDs when using JOINs to avoid inflated totals
+	if !filters.CreatedFrom.IsZero() {
+		query = query.Where("users.created_at >= ?", filters.CreatedFrom)
+	}
+
+	if !filters.CreatedTo.IsZero() {
+		query = query.Where("users.created_at <= ?", filters.CreatedTo.Add(24*time.Hour).Add(-time.Second))
+	}
+
 	if err := query.Distinct("users.id").Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
 	offset := (page - 1) * perPage
 
-	// Defense-in-depth: Validate sort parameters at repository layer
 	validSorts := map[string]bool{
 		"name": true, "email": true, "created_at": true, "updated_at": true,
 	}
@@ -140,13 +145,11 @@ func (r *repository) ListAllUsers(ctx context.Context, filters UserFilterParams,
 		return nil, 0, errors.New("invalid sort order")
 	}
 
-	// Use type-safe GORM clause to prevent SQL injection
 	orderColumn := clause.OrderByColumn{
 		Column: clause.Column{Table: "users", Name: filters.Sort},
 		Desc:   filters.Order == "desc",
 	}
 
-	// WHY: Use Distinct with explicit columns to avoid duplicate users with JOINs
 	if err := query.Distinct("users.*").Order(orderColumn).Limit(perPage).Offset(offset).Find(&users).Error; err != nil {
 		return nil, 0, err
 	}
