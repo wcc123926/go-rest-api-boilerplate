@@ -1224,7 +1224,7 @@ func TestHandler_ListUsers(t *testing.T) {
 				assert.NoError(t, err)
 				assert.False(t, response["success"].(bool))
 				errorInfo := response["error"].(map[string]interface{})
-				assert.Contains(t, errorInfo["message"].(string), "created_from cannot be after created_to")
+				assert.Contains(t, errorInfo["message"].(string), "Invalid date range: created_from cannot be after created_to")
 			},
 		},
 		{
