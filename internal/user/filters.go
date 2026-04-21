@@ -14,8 +14,9 @@ const (
 )
 
 var (
-	ErrInvalidDateFrom = errors.New("invalid created_from date format")
-	ErrInvalidDateTo   = errors.New("invalid created_to date format")
+	ErrInvalidDateFrom  = errors.New("invalid created_from date format")
+	ErrInvalidDateTo    = errors.New("invalid created_to date format")
+	ErrInvalidDateRange = errors.New("created_from cannot be after created_to")
 )
 
 // UserFilterParams represents filtering parameters for user list
@@ -81,7 +82,7 @@ func ParseUserFilters(c *gin.Context) (UserFilterParams, error) {
 
 	if !createdFrom.IsZero() && !createdTo.IsZero() {
 		if createdFrom.After(createdTo) {
-			return UserFilterParams{}, errors.New("created_from cannot be after created_to")
+			return UserFilterParams{}, ErrInvalidDateRange
 		}
 	}
 

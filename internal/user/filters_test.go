@@ -278,7 +278,7 @@ func TestParseUserFilters(t *testing.T) {
 			name:          "created_from after created_to",
 			query:         "created_from=2024-12-31&created_to=2024-01-01",
 			expected:      UserFilterParams{},
-			expectedError: nil,
+			expectedError: ErrInvalidDateRange,
 		},
 	}
 

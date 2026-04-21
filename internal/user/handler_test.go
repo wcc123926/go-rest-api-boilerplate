@@ -1214,6 +1214,20 @@ func TestHandler_ListUsers(t *testing.T) {
 			},
 		},
 		{
+			name:           "created_from after created_to returns error",
+			queryParams:    "?created_from=2024-12-31&created_to=2024-01-01",
+			setupMocks:     func(ms *MockService) {},
+			expectedStatus: http.StatusBadRequest,
+			checkResponse: func(t *testing.T, w *httptest.ResponseRecorder) {
+				var response map[string]interface{}
+				err := json.Unmarshal(w.Body.Bytes(), &response)
+				assert.NoError(t, err)
+				assert.False(t, response["success"].(bool))
+				errorInfo := response["error"].(map[string]interface{})
+				assert.Contains(t, errorInfo["message"].(string), "created_from cannot be after created_to")
+			},
+		},
+		{
 			name:        "pagination response has correct has_next and has_prev",
 			queryParams: "?page=2&per_page=2",
 			setupMocks: func(ms *MockService) {
