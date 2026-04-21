@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -15,9 +16,10 @@ func TestParseUserFilters(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	tests := []struct {
-		name     string
-		query    string
-		expected UserFilterParams
+		name          string
+		query         string
+		expected      UserFilterParams
+		expectedError error
 	}{
 		{
 			name:  "default values",
@@ -28,6 +30,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "created_at",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "valid user role",
@@ -38,6 +41,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "created_at",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "valid admin role",
@@ -48,16 +52,13 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "created_at",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
-			name:  "invalid role filtered out",
-			query: "role=superadmin",
-			expected: UserFilterParams{
-				Role:   "",
-				Search: "",
-				Sort:   "created_at",
-				Order:  "desc",
-			},
+			name:          "invalid role returns error",
+			query:         "role=superadmin",
+			expected:      UserFilterParams{},
+			expectedError: ErrInvalidRole,
 		},
 		{
 			name:  "search parameter",
@@ -68,6 +69,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "created_at",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "search with whitespace trimmed",
@@ -78,6 +80,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "created_at",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "search exceeding 100 characters truncated",
@@ -88,6 +91,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "created_at",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "valid sort by name",
@@ -98,6 +102,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "name",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "valid sort by email",
@@ -108,6 +113,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "email",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "valid sort by created_at",
@@ -118,6 +124,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "created_at",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "valid sort by updated_at",
@@ -128,6 +135,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "updated_at",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "invalid sort defaults to created_at",
@@ -138,6 +146,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "created_at",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "valid order asc",
@@ -148,6 +157,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "created_at",
 				Order:  "asc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "valid order desc",
@@ -158,6 +168,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "created_at",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "invalid order defaults to desc",
@@ -168,6 +179,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "created_at",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "all valid parameters",
@@ -178,16 +190,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "email",
 				Order:  "asc",
 			},
-		},
-		{
-			name:  "mixed valid and invalid parameters",
-			query: "role=invalid&search=test&sort=invalid&order=invalid",
-			expected: UserFilterParams{
-				Role:   "",
-				Search: "test",
-				Sort:   "created_at",
-				Order:  "desc",
-			},
+			expectedError: nil,
 		},
 		{
 			name:  "empty search after whitespace trim",
@@ -198,6 +201,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "created_at",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "unicode characters in search",
@@ -208,6 +212,7 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "created_at",
 				Order:  "desc",
 			},
+			expectedError: nil,
 		},
 		{
 			name:  "unicode search exceeding 100 characters",
@@ -218,6 +223,62 @@ func TestParseUserFilters(t *testing.T) {
 				Sort:   "created_at",
 				Order:  "desc",
 			},
+			expectedError: nil,
+		},
+		{
+			name:  "valid created_from date",
+			query: "created_from=2024-01-01",
+			expected: UserFilterParams{
+				Role:        "",
+				Search:      "",
+				Sort:        "created_at",
+				Order:       "desc",
+				CreatedFrom: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+			},
+			expectedError: nil,
+		},
+		{
+			name:  "valid created_to date",
+			query: "created_to=2024-12-31",
+			expected: UserFilterParams{
+				Role:      "",
+				Search:    "",
+				Sort:      "created_at",
+				Order:     "desc",
+				CreatedTo: time.Date(2024, 12, 31, 0, 0, 0, 0, time.UTC),
+			},
+			expectedError: nil,
+		},
+		{
+			name:  "valid date range",
+			query: "created_from=2024-01-01&created_to=2024-12-31",
+			expected: UserFilterParams{
+				Role:        "",
+				Search:      "",
+				Sort:        "created_at",
+				Order:       "desc",
+				CreatedFrom: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC),
+				CreatedTo:   time.Date(2024, 12, 31, 0, 0, 0, 0, time.UTC),
+			},
+			expectedError: nil,
+		},
+		{
+			name:          "invalid created_from date format",
+			query:         "created_from=01-01-2024",
+			expected:      UserFilterParams{},
+			expectedError: ErrInvalidDateFrom,
+		},
+		{
+			name:          "invalid created_to date format",
+			query:         "created_to=31-12-2024",
+			expected:      UserFilterParams{},
+			expectedError: ErrInvalidDateTo,
+		},
+		{
+			name:          "created_from after created_to",
+			query:         "created_from=2024-12-31&created_to=2024-01-01",
+			expected:      UserFilterParams{},
+			expectedError: ErrInvalidDateRange,
 		},
 	}
 
@@ -227,12 +288,24 @@ func TestParseUserFilters(t *testing.T) {
 			c, _ := gin.CreateTestContext(w)
 			c.Request = httptest.NewRequest(http.MethodGet, "/?"+tt.query, nil)
 
-			result := ParseUserFilters(c)
+			result, err := ParseUserFilters(c)
 
-			assert.Equal(t, tt.expected.Role, result.Role)
-			assert.Equal(t, tt.expected.Search, result.Search)
-			assert.Equal(t, tt.expected.Sort, result.Sort)
-			assert.Equal(t, tt.expected.Order, result.Order)
+			if tt.expectedError != nil {
+				assert.Error(t, err)
+				assert.Equal(t, tt.expectedError, err)
+			} else {
+				assert.NoError(t, err)
+				assert.Equal(t, tt.expected.Role, result.Role)
+				assert.Equal(t, tt.expected.Search, result.Search)
+				assert.Equal(t, tt.expected.Sort, result.Sort)
+				assert.Equal(t, tt.expected.Order, result.Order)
+				if !tt.expected.CreatedFrom.IsZero() {
+					assert.True(t, tt.expected.CreatedFrom.Equal(result.CreatedFrom))
+				}
+				if !tt.expected.CreatedTo.IsZero() {
+					assert.True(t, tt.expected.CreatedTo.Equal(result.CreatedTo))
+				}
+			}
 		})
 	}
 }

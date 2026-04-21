@@ -1,5 +1,7 @@
 package user
 
+import "github.com/vahiiiid/go-rest-api-boilerplate/internal/middleware"
+
 // RegisterRequest represents registration request payload
 type RegisterRequest struct {
 	Name     string `json:"name" binding:"required,min=2,max=100"`
@@ -46,11 +48,8 @@ type LegacyAuthResponse struct {
 
 // UserListResponse represents paginated user list response
 type UserListResponse struct {
-	Users      []UserResponse `json:"users"`
-	Total      int64          `json:"total"`
-	Page       int            `json:"page"`
-	PerPage    int            `json:"per_page"`
-	TotalPages int            `json:"total_pages"`
+	Users      []UserResponse            `json:"users"`
+	Pagination middleware.PaginationResponse `json:"pagination"`
 }
 
 // ToUserResponse converts User model to UserResponse DTO

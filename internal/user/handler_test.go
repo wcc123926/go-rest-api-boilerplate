@@ -1079,7 +1079,8 @@ func TestHandler_ListUsers(t *testing.T) {
 				assert.NoError(t, err)
 				assert.True(t, response["success"].(bool))
 				data := response["data"].(map[string]interface{})
-				assert.Equal(t, float64(2), data["total"])
+				pagination := data["pagination"].(map[string]interface{})
+				assert.Equal(t, float64(2), pagination["total"])
 			},
 		},
 		{
@@ -1099,7 +1100,8 @@ func TestHandler_ListUsers(t *testing.T) {
 				err := json.Unmarshal(w.Body.Bytes(), &response)
 				assert.NoError(t, err)
 				data := response["data"].(map[string]interface{})
-				assert.Equal(t, float64(1), data["total"])
+				pagination := data["pagination"].(map[string]interface{})
+				assert.Equal(t, float64(1), pagination["total"])
 			},
 		},
 		{
@@ -1132,7 +1134,8 @@ func TestHandler_ListUsers(t *testing.T) {
 				err := json.Unmarshal(w.Body.Bytes(), &response)
 				assert.NoError(t, err)
 				data := response["data"].(map[string]interface{})
-				assert.Equal(t, float64(0), data["total"])
+				pagination := data["pagination"].(map[string]interface{})
+				assert.Equal(t, float64(0), pagination["total"])
 			},
 		},
 		{
@@ -1146,13 +1149,129 @@ func TestHandler_ListUsers(t *testing.T) {
 			},
 		},
 		{
-			name:        "invalid role filter",
+			name:        "invalid role filter in service",
 			queryParams: "",
 			setupMocks: func(ms *MockService) {
 				ms.On("ListUsers", mock.Anything, mock.Anything, 1, 20).Return(nil, int64(0), ErrInvalidRole)
 			},
 			expectedStatus: http.StatusBadRequest,
 			checkResponse: func(t *testing.T, w *httptest.ResponseRecorder) {
+			},
+		},
+		{
+			name:           "invalid role filter in query",
+			queryParams:    "?role=superadmin",
+			setupMocks:     func(ms *MockService) {},
+			expectedStatus: http.StatusBadRequest,
+			checkResponse: func(t *testing.T, w *httptest.ResponseRecorder) {
+				var response map[string]interface{}
+				err := json.Unmarshal(w.Body.Bytes(), &response)
+				assert.NoError(t, err)
+				assert.False(t, response["success"].(bool))
+			},
+		},
+		{
+			name:           "invalid created_from date format",
+			queryParams:    "?created_from=01-01-2024",
+			setupMocks:     func(ms *MockService) {},
+			expectedStatus: http.StatusBadRequest,
+			checkResponse: func(t *testing.T, w *httptest.ResponseRecorder) {
+				var response map[string]interface{}
+				err := json.Unmarshal(w.Body.Bytes(), &response)
+				assert.NoError(t, err)
+				assert.False(t, response["success"].(bool))
+			},
+		},
+		{
+			name:           "invalid created_to date format",
+			queryParams:    "?created_to=31-12-2024",
+			setupMocks:     func(ms *MockService) {},
+			expectedStatus: http.StatusBadRequest,
+			checkResponse: func(t *testing.T, w *httptest.ResponseRecorder) {
+				var response map[string]interface{}
+				err := json.Unmarshal(w.Body.Bytes(), &response)
+				assert.NoError(t, err)
+				assert.False(t, response["success"].(bool))
+			},
+		},
+		{
+			name:        "list with date range filter",
+			queryParams: "?created_from=2024-01-01&created_to=2024-12-31",
+			setupMocks: func(ms *MockService) {
+				users := []User{
+					{ID: 1, Name: "User 1", Email: "user1@example.com"},
+				}
+				ms.On("ListUsers", mock.Anything, mock.MatchedBy(func(f UserFilterParams) bool {
+					return !f.CreatedFrom.IsZero() && !f.CreatedTo.IsZero()
+				}), 1, 20).Return(users, int64(1), nil)
+			},
+			expectedStatus: http.StatusOK,
+			checkResponse: func(t *testing.T, w *httptest.ResponseRecorder) {
+				var response map[string]interface{}
+				err := json.Unmarshal(w.Body.Bytes(), &response)
+				assert.NoError(t, err)
+				assert.True(t, response["success"].(bool))
+			},
+		},
+		{
+			name:           "created_from after created_to returns error",
+			queryParams:    "?created_from=2024-12-31&created_to=2024-01-01",
+			setupMocks:     func(ms *MockService) {},
+			expectedStatus: http.StatusBadRequest,
+			checkResponse: func(t *testing.T, w *httptest.ResponseRecorder) {
+				var response map[string]interface{}
+				err := json.Unmarshal(w.Body.Bytes(), &response)
+				assert.NoError(t, err)
+				assert.False(t, response["success"].(bool))
+				errorInfo := response["error"].(map[string]interface{})
+				assert.Contains(t, errorInfo["message"].(string), "created_from cannot be after created_to")
+			},
+		},
+		{
+			name:        "pagination response has correct has_next and has_prev",
+			queryParams: "?page=2&per_page=2",
+			setupMocks: func(ms *MockService) {
+				users := []User{
+					{ID: 3, Name: "User 3", Email: "user3@example.com"},
+					{ID: 4, Name: "User 4", Email: "user4@example.com"},
+				}
+				ms.On("ListUsers", mock.Anything, mock.Anything, 2, 2).Return(users, int64(5), nil)
+			},
+			expectedStatus: http.StatusOK,
+			checkResponse: func(t *testing.T, w *httptest.ResponseRecorder) {
+				var response map[string]interface{}
+				err := json.Unmarshal(w.Body.Bytes(), &response)
+				assert.NoError(t, err)
+				assert.True(t, response["success"].(bool))
+				data := response["data"].(map[string]interface{})
+				pagination := data["pagination"].(map[string]interface{})
+				assert.Equal(t, float64(5), pagination["total"])
+				assert.Equal(t, float64(2), pagination["page"])
+				assert.Equal(t, float64(2), pagination["per_page"])
+				assert.Equal(t, float64(3), pagination["total_pages"])
+				assert.True(t, pagination["has_next"].(bool))
+				assert.True(t, pagination["has_prev"].(bool))
+			},
+		},
+		{
+			name:        "first page has no prev",
+			queryParams: "?page=1&per_page=2",
+			setupMocks: func(ms *MockService) {
+				users := []User{
+					{ID: 1, Name: "User 1", Email: "user1@example.com"},
+					{ID: 2, Name: "User 2", Email: "user2@example.com"},
+				}
+				ms.On("ListUsers", mock.Anything, mock.Anything, 1, 2).Return(users, int64(2), nil)
+			},
+			expectedStatus: http.StatusOK,
+			checkResponse: func(t *testing.T, w *httptest.ResponseRecorder) {
+				var response map[string]interface{}
+				err := json.Unmarshal(w.Body.Bytes(), &response)
+				assert.NoError(t, err)
+				data := response["data"].(map[string]interface{})
+				pagination := data["pagination"].(map[string]interface{})
+				assert.False(t, pagination["has_prev"].(bool))
+				assert.False(t, pagination["has_next"].(bool))
 			},
 		},
 	}

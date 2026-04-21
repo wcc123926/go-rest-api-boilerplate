@@ -379,6 +379,8 @@ func (h *Handler) GetMe(c *gin.Context) {
 // @Param search query string false "Search by name or email"
 // @Param sort query string false "Sort by field (created_at, updated_at, name, email)" default(created_at)
 // @Param order query string false "Sort order (asc or desc)" default(desc)
+// @Param created_from query string false "Filter by created date from (format: 2006-01-02)"
+// @Param created_to query string false "Filter by created date to (format: 2006-01-02)"
 // @Success 200 {object} errors.Response{success=bool,data=UserListResponse} "Success response with paginated user list"
 // @Failure 400 {object} errors.Response{success=bool,error=errors.ErrorInfo} "Invalid parameters"
 // @Failure 403 {object} errors.Response{success=bool,error=errors.ErrorInfo} "Admin access required"
@@ -386,7 +388,23 @@ func (h *Handler) GetMe(c *gin.Context) {
 // @Router /api/v1/admin/users [get]
 func (h *Handler) ListUsers(c *gin.Context) {
 	pagination := middleware.ParsePaginationParams(c)
-	filters := ParseUserFilters(c)
+	filters, err := ParseUserFilters(c)
+	if err != nil {
+		if errors.Is(err, ErrInvalidRole) {
+			_ = c.Error(apiErrors.BadRequest("Invalid role filter"))
+			return
+		}
+		if errors.Is(err, ErrInvalidDateFrom) {
+			_ = c.Error(apiErrors.BadRequest("Invalid created_from date format. Use YYYY-MM-DD"))
+			return
+		}
+		if errors.Is(err, ErrInvalidDateTo) {
+			_ = c.Error(apiErrors.BadRequest("Invalid created_to date format. Use YYYY-MM-DD"))
+			return
+		}
+		_ = c.Error(apiErrors.BadRequest(err.Error()))
+		return
+	}
 
 	users, total, err := h.userService.ListUsers(c.Request.Context(), filters, pagination.Page, pagination.PerPage)
 	if err != nil {
@@ -403,17 +421,9 @@ func (h *Handler) ListUsers(c *gin.Context) {
 		userResponses[i] = ToUserResponse(&user)
 	}
 
-	totalPages := int(total) / pagination.PerPage
-	if int(total)%pagination.PerPage > 0 {
-		totalPages++
-	}
-
 	response := UserListResponse{
 		Users:      userResponses,
-		Total:      total,
-		Page:       pagination.Page,
-		PerPage:    pagination.PerPage,
-		TotalPages: totalPages,
+		Pagination: middleware.CalculatePaginationResponse(total, pagination.Page, pagination.PerPage),
 	}
 
 	c.JSON(http.StatusOK, apiErrors.Success(response))
